@@ -20,7 +20,7 @@ interface Component {
 }
 
 class Verification {
-  static fingerprint: string = 'DC96A97C0283AF8BA4BB51C1DAD7902C1932C290';
+  static fingerprints: string[] = ['DC96A97C0283AF8BA4BB51C1DAD7902C1932C290'];
   post: string;
   commit: string | undefined;
   components: Component[];
@@ -141,21 +141,26 @@ class Verification {
   }
 
   static async checkSignature(signature: Promise<ArrayBuffer>, source: Promise<ArrayBuffer>): Promise<string> {
-    const key: openpgp.Key = await openpgp.readKey({
-      armoredKey: await (
-        await fetch(`https://keys.openpgp.org/vks/v1/by-fingerprint/${Verification.fingerprint}`)
-      ).text()
-    });
-    if (key.getFingerprint().toUpperCase() !== Verification.fingerprint) throw new Error('unexpected key');
+    const keys: openpgp.Key[] = await Promise.all(
+      Verification.fingerprints.map(async (fingerprint: string) => {
+        const key: openpgp.Key = await openpgp.readKey({
+          armoredKey: await (await fetch(`https://keys.openpgp.org/vks/v1/by-fingerprint/${fingerprint}`)).text()
+        });
+        if (key.getFingerprint().toUpperCase() !== fingerprint) throw new Error('unexpected key');
+        return key;
+      })
+    );
     const {
-      signatures: [{verified}]
+      signatures: [{keyID, verified}]
     }: openpgp.VerifyMessageResult<Uint8Array> = await openpgp.verify({
       message: await openpgp.createMessage({binary: new Uint8Array(await source)}),
       signature: await openpgp.readSignature({armoredSignature: new TextDecoder().decode(await signature)}),
-      verificationKeys: key
+      verificationKeys: keys
     });
     await verified;
-    return `signed by ${(await key.getPrimaryUser()).user.userID?.userID}`;
+    const signer: openpgp.Key | undefined = keys.find((key: openpgp.Key) => key.getKeys(keyID).length > 0);
+    if (!signer) throw new Error('no trusted key made this signature');
+    return `signed by ${(await signer.getPrimaryUser()).user.userID?.userID} (${signer.getFingerprint().toUpperCase()})`;
   }
 
   static async checkTimestamp(
