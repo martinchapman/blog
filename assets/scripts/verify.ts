@@ -20,7 +20,7 @@ interface Component {
 }
 
 class Verification {
-  static fingerprints: string[] = ['DC96A97C0283AF8BA4BB51C1DAD7902C1932C290'];
+  static fingerprints: string[] = ['ED6010DD527205903DFA04F1EAE0D941C13A1759', 'DC96A97C0283AF8BA4BB51C1DAD7902C1932C290'];
   post: string;
   commit: string | undefined;
   components: Component[];
